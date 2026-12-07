@@ -43,9 +43,9 @@ authored:
   - name: bezpy
     href: https://github.com/greglucas/bezpy
     zenodo_concept_doi: 10.5281/zenodo.3765860
-    version: 0.2.0
-    version_doi: 10.5281/zenodo.22104720
-    released: 2026-08-26
+    version: 0.5.0
+    version_doi: 10.5281/zenodo.24906987
+    released: 2026-12-06
     tags: [Geoelectric hazards, Python]
     body: >-
       Reading and working with the magnetotelluric, magnetic observatory and transmission-line data
@@ -55,9 +55,9 @@ authored:
   - name: pysecs
     href: https://github.com/greglucas/pysecs
     zenodo_concept_doi: 10.5281/zenodo.14511595
-    version: 0.4.0
-    version_doi: 10.5281/zenodo.21288007
-    released: 2026-07-10
+    version: 0.5.0
+    version_doi: 10.5281/zenodo.24907501
+    released: 2026-12-06
     tags: [Magnetic fields, Python]
     body: >-
       Spherical Elementary Current Systems: decomposes magnetic field observations into
