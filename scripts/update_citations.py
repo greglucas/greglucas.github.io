@@ -81,6 +81,91 @@ def fetch_batch(dois: list[str]) -> dict[str, int]:
     return counts
 
 
+CITATION_LINE = re.compile(r"^  citations(_updated)?:")
+DOI_LINE = re.compile(r"^  doi:\s*(\S+)\s*$")
+KEY_LINE = re.compile(r"^  ([A-Za-z_][\w-]*):")
+
+
+def split_entries(lines: list[str]) -> list[list[str]]:
+    """Split the file into chunks: a header chunk, then one chunk per entry.
+
+    An entry starts at a top-level "- " line and runs until the next one, so
+    every line belonging to an entry stays with it, wherever in the entry its
+    fields happen to sit.
+    """
+    chunks: list[list[str]] = [[]]
+    for line in lines:
+        if line.startswith("- "):
+            chunks.append([])
+        chunks[-1].append(line)
+    return chunks
+
+
+def rewrite(
+    lines: list[str], counts: dict[str, int], today: str
+) -> tuple[list[str], list[tuple[str, int | None, int]]]:
+    """Return the updated lines and the list of (doi, old, new) changes.
+
+    For each entry with a DOI, every existing `citations` / `citations_updated`
+    line is removed, wherever it is in the entry, and one fresh pair is written
+    directly after the `doi:` line. Earlier versions only replaced citation
+    lines that immediately followed `doi:`, so an entry with other fields in
+    between (`featured`, `impact`) gained a second pair each run, and the
+    duplicate keys made the YAML unparseable.
+
+    If OpenAlex has no count for a DOI, the entry's existing lines are kept.
+    """
+    out: list[str] = []
+    changes: list[tuple[str, int | None, int]] = []
+
+    for chunk in split_entries(lines):
+        doi_idx = next((k for k, l in enumerate(chunk) if DOI_LINE.match(l)), None)
+        if doi_idx is None:
+            out.extend(chunk)
+            continue
+
+        doi = DOI_LINE.match(chunk[doi_idx]).group(1)
+        new = counts.get(doi.lower())
+        if new is None:
+            out.extend(chunk)
+            continue
+
+        old: int | None = None
+        for line in chunk:
+            cm = re.match(r"^  citations:\s*(\d+)\s*$", line)
+            if cm and old is None:
+                old = int(cm.group(1))
+
+        for k, line in enumerate(chunk):
+            if CITATION_LINE.match(line):
+                continue
+            out.append(line)
+            if k == doi_idx:
+                out.append(f"  citations: {new}")
+                out.append(f"  citations_updated: {today}")
+
+        if old != new:
+            changes.append((doi, old, new))
+
+    return out, changes
+
+
+def duplicate_keys(lines: list[str]) -> list[str]:
+    """Describe any entry that repeats a top-level key."""
+    problems: list[str] = []
+    for chunk in split_entries(lines)[1:]:
+        title = next((l.split(":", 1)[1].strip() for l in chunk if l.startswith("  title:")), "?")
+        seen: set[str] = set()
+        for line in chunk:
+            m = KEY_LINE.match("  " + line[2:] if line.startswith("- ") else line)
+            if not m:
+                continue
+            if m.group(1) in seen:
+                problems.append(f"{m.group(1)!r} repeated in: {title[:80]}")
+            seen.add(m.group(1))
+    return problems
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dry-run", action="store_true", help="report changes without writing")
@@ -102,40 +187,15 @@ def main() -> None:
     missing = [d for d in dois if d.lower() not in counts]
     today = dt.date.today().isoformat()
 
-    lines = text.splitlines()
-    out: list[str] = []
-    changes: list[tuple[str, int | None, int]] = []
-    i = 0
+    out, changes = rewrite(text.splitlines(), counts, today)
 
-    while i < len(lines):
-        line = lines[i]
-        out.append(line)
-
-        m = re.match(r"^  doi:\s*(\S+)\s*$", line)
-        if not m:
-            i += 1
-            continue
-
-        doi = m.group(1)
-        new = counts.get(doi.lower())
-
-        # Consume any existing citation lines that follow this doi so they are
-        # replaced rather than duplicated.
-        old: int | None = None
-        j = i + 1
-        while j < len(lines) and re.match(r"^  citations(_updated)?:", lines[j]):
-            cm = re.match(r"^  citations:\s*(\d+)\s*$", lines[j])
-            if cm:
-                old = int(cm.group(1))
-            j += 1
-
-        if new is not None:
-            out.append(f"  citations: {new}")
-            out.append(f"  citations_updated: {today}")
-            if old != new:
-                changes.append((doi, old, new))
-
-        i = j
+    dupes = duplicate_keys(out)
+    if dupes:
+        die(
+            "refusing to write publications.yml: these entries would have duplicate "
+            "keys, which makes the whole file unreadable and empties the publications "
+            "page:\n  " + "\n  ".join(dupes)
+        )
 
     if missing and not args.quiet:
         print(f"note: OpenAlex has no record for {len(missing)} DOI(s):", file=sys.stderr)

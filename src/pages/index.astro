@@ -1,8 +1,8 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getCollection } from 'astro:content';
+import { getPublications } from '../lib/publications';
 
-const pubs = await getCollection('publications');
+const pubs = await getPublications();
 const pubCount = pubs.length;
 
 const featured = pubs
