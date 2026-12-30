@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { getPublications } from '../lib/publications';
 import { toBibtexFile } from '../lib/bibtex';
 
 /**
@@ -7,7 +7,7 @@ import { toBibtexFile } from '../lib/bibtex';
  * same data the HTML page renders so the two can never disagree.
  */
 export const GET: APIRoute = async () => {
-  const pubs = (await getCollection('publications')).map((e) => e.data);
+  const pubs = (await getPublications()).map((e) => e.data);
   const generatedOn = new Date().toISOString().slice(0, 10);
 
   return new Response(toBibtexFile(pubs, generatedOn), {

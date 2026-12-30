@@ -1,5 +1,5 @@
 ---
-import { getCollection } from 'astro:content';
+import { getPublications } from '../lib/publications';
 import Base from '../layouts/Base.astro';
 import Publication from '../components/Publication.astro';
 import { PUB_TYPES } from '../content.config';
@@ -14,7 +14,7 @@ const GROUPS: Record<(typeof PUB_TYPES)[number], string> = {
   poster: 'Conference posters',
 };
 
-const all = await getCollection('publications');
+const all = await getPublications();
 
 // Newest first within each group; stable by title for same-year entries.
 const sorted = all
